@@ -29,6 +29,15 @@ public class EmailService {
     @Value("${app.mail.enabled:false}")
     private boolean mailEnabled;
 
+    @Value("${app.mail.provider:smtp}")
+    private String mailProvider;
+
+    @Value("${app.mail.sequenzy.api-key:}")
+    private String sequenzyApiKey;
+
+    @Value("${app.mail.sequenzy.api-url:https://api.sequenzy.com/api/v1/transactional/send}")
+    private String sequenzyApiUrl;
+
     @Value("${app.mail.from:noreply@arabenterprisekit.com}")
     private String fromAddress;
 
@@ -140,7 +149,27 @@ public class EmailService {
     /// @param subject  email subject
     /// @param htmlBody email body text in HTML format
     public void sendHtmlEmail(String to, String subject, String htmlBody) {
-        if (!mailEnabled || mailSender.isEmpty()) {
+        if (!mailEnabled) {
+            log.info("📧 [Email Disabled] To: {}, Subject: {}", to, subject);
+            return;
+        }
+        boolean useSequenzy = "sequenzy".equalsIgnoreCase(mailProvider)
+                || (mailSender.isEmpty() && sequenzyApiKey != null && !sequenzyApiKey.isBlank());
+        if (useSequenzy) {
+            if (sequenzyApiKey == null || sequenzyApiKey.isBlank()) {
+                log.error("📧 Sequenzy API key is not configured (app.mail.sequenzy.api-key)");
+                return;
+            }
+            try {
+                new SequenzyEmailClient(sequenzyApiUrl)
+                        .sendHtmlEmail(sequenzyApiKey, fromAddress, to, subject, htmlBody);
+                log.info("📧 HTML email sent via Sequenzy to: {}", to);
+            } catch (Exception e) {
+                log.error("📧 Failed to send email via Sequenzy to: {} – {}", to, e.getMessage());
+            }
+            return;
+        }
+        if (mailSender.isEmpty()) {
             log.info("📧 [Email Disabled] To: {}, Subject: {}", to, subject);
             return;
         }
